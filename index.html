@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OurSpace Live</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <style>
+        .blur-text { filter: blur(8px); user-select: none; transition: 0.5s; }
+        .gradient-bg { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+    </style>
+</head>
+<body class="bg-slate-50 pb-24">
+
+    <div id="auth-screen" class="fixed inset-0 bg-white z-50 flex flex-col items-center justify-center p-6 text-center">
+        <div class="gradient-bg w-20 h-20 rounded-3xl mb-6 shadow-lg flex items-center justify-center text-white text-3xl">❤️</div>
+        <h1 class="text-2xl font-bold mb-2">Свяжитесь с партнером</h1>
+        <p class="text-gray-500 mb-8 text-sm">Придумайте секретный код вашей пары и введите его оба.</p>
+        <input type="text" id="room-id" class="w-full max-w-xs p-4 border-2 border-pink-100 rounded-2xl mb-4 text-center font-bold tracking-widest uppercase" placeholder="НАПРИМЕР: LOVE2024">
+        <input type="text" id="user-name" class="w-full max-w-xs p-4 border-2 border-pink-100 rounded-2xl mb-6 text-center" placeholder="Твое имя">
+        <button onclick="initConnection()" class="w-full max-w-xs gradient-bg text-white font-bold py-4 rounded-2xl shadow-lg">ВОЙТИ В ПРОСТРАНСТВО</button>
+    </div>
+
+    <header class="gradient-bg p-6 text-white rounded-b-[40px] shadow-xl text-center">
+        <h1 class="text-xl font-black uppercase tracking-widest">OurSpace</h1>
+        <p id="pair-status" class="text-[10px] opacity-80 mt-1">Ожидание связи...</p>
+    </header>
+
+    <main class="p-4 max-w-md mx-auto mt-4">
+        <section id="quiz-section" class="tab-content active">
+            <div class="bg-white rounded-3xl p-6 shadow-sm border border-pink-50">
+                <div id="q-cat" class="text-[10px] font-black text-pink-500 uppercase mb-2 tracking-widest">Загрузка вопроса...</div>
+                <h2 id="q-text" class="text-xl font-bold text-slate-800 mb-6">...</h2>
+                
+                <div id="answer-area">
+                    <textarea id="my-answer-input" class="w-full p-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:border-pink-300 outline-none transition-all" placeholder="Напиши свой ответ..."></textarea>
+                    <button onclick="sendAnswer()" class="w-full mt-4 bg-slate-800 text-white font-bold py-4 rounded-2xl shadow-lg active:scale-95 transition">ОТПРАВИТЬ</button>
+                </div>
+
+                <div id="results-area" class="hidden space-y-4">
+                    <div class="p-4 bg-pink-50 rounded-2xl border border-pink-100">
+                        <p class="text-[10px] font-bold text-pink-400 uppercase">Ты ответил(а):</p>
+                        <p id="display-my-ans" class="text-slate-700 font-medium"></p>
+                    </div>
+                    <div class="p-4 bg-slate-100 rounded-2xl">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase">Партнер ответил:</p>
+                        <p id="display-partner-ans" class="blur-text">Ожидание ответа партнера...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <button onclick="nextQuestion()" class="w-full mt-8 text-slate-400 font-bold text-sm uppercase tracking-widest">Следующий вопрос →</button>
+        </section>
+    </main>
+
+    <script>
+        // КОНФИГУРАЦИЯ БАЗЫ (Публичная для теста)
+        const firebaseConfig = {
+            databaseURL: "https://couple-game-default-rtdb.firebaseio.com/" 
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let currentRoom = "";
+        let myName = "";
+        let currentQIndex = 0;
+
+        const questions = [
+            { c: "Романтика", q: "Какое первое впечатление я на тебя произвел(а)?" },
+            { c: "18+ 🔥", q: "Какое самое смелое место для секса ты хочешь попробовать?" },
+            { c: "Отношения", q: "За что ты больше всего ценишь нашу связь?" },
+            { c: "18+ 🔥", q: "Твоя любимая часть моего тела?" },
+            { c: "Будущее", q: "Какое приключение мы должны пережить в этом году?" }
+        ];
+
+        function initConnection() {
+            currentRoom = document.getElementById('room-id').value.trim().toUpperCase();
+            myName = document.getElementById('user-name').value.trim();
+            
+            if (!currentRoom || !myName) return alert("Введите код и имя!");
+            
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('pair-status').innerText = `КОМНАТА: ${currentRoom}`;
+            loadQuestion();
+            listenForAnswers();
+        }
+
+        function loadQuestion() {
+            const q = questions[currentQIndex];
+            document.getElementById('q-cat').innerText = q.c;
+            document.getElementById('q-text').innerText = q.q;
+            document.getElementById('answer-area').classList.remove('hidden');
+            document.getElementById('results-area').classList.add('hidden');
+            document.getElementById('my-answer-input').value = "";
+            document.getElementById('display-partner-ans').classList.add('blur-text');
+        }
+
+        function sendAnswer() {
+            const text = document.getElementById('my-answer-input').value;
+            if (!text) return;
+
+            db.ref(`rooms/${currentRoom}/q${currentQIndex}/${myName}`).set(text);
+            document.getElementById('display-my-ans').innerText = text;
+            document.getElementById('answer-area').classList.add('hidden');
+            document.getElementById('results-area').classList.remove('hidden');
+        }
+
+        function listenForAnswers() {
+            db.ref(`rooms/${currentRoom}/q${currentQIndex}`).on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (data) {
+                    const keys = Object.keys(data);
+                    if (keys.length > 1) {
+                        // Если оба ответили - снимаем блюр
+                        const partnerKey = keys.find(k => k !== myName);
+                        document.getElementById('display-partner-ans').innerText = data[partnerKey];
+                        document.getElementById('display-partner-ans').classList.remove('blur-text');
+                    } else if (keys[0] !== myName) {
+                        document.getElementById('display-partner-ans').innerText = "Партнер ответил! Напиши ответ, чтобы увидеть.";
+                    }
+                }
+            });
+        }
+
+        function nextQuestion() {
+            currentQIndex = (currentQIndex + 1) % questions.length;
+            db.ref(`rooms/${currentRoom}/q${currentQIndex}`).off(); // Отписываемся от старого
+            loadQuestion();
+            listenForAnswers();
+        }
+    </script>
+</body>
+</html>
